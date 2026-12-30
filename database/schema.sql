@@ -67,3 +67,9 @@ CREATE POLICY "Public can submit contact messages"
   FOR INSERT
   TO anon, authenticated
   WITH CHECK (true);
+
+-- Explicit table permissions for Supabase anon/authenticated roles
+REVOKE ALL ON TABLE public.admins FROM anon, authenticated;
+GRANT SELECT ON TABLE public.gallery_photos TO anon, authenticated;
+GRANT INSERT ON TABLE public.messages TO anon, authenticated;
+GRANT USAGE, SELECT ON SEQUENCE public.messages_id_seq TO anon, authenticated;
