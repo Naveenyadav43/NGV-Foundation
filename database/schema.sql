@@ -39,3 +39,31 @@ SELECT * FROM (VALUES
   ('images/photo-4.jpg', 'పర్యావరణ పరిరక్షణ — మొక్కలు నాటే కార్యక్రమం', 'Environment Protection — Tree Plantation Drive')
 ) AS seed(image_url, caption_te, caption_en)
 WHERE NOT EXISTS (SELECT 1 FROM gallery_photos LIMIT 1);
+
+-- ==========================================================
+-- Row Level Security (RLS) Policies
+-- Protects data when accessed via Supabase Publishable/Anon Key
+-- ==========================================================
+
+-- Lock down admins table completely (backend/service role only)
+ALTER TABLE admins ENABLE ROW LEVEL SECURITY;
+
+-- Gallery: anyone can VIEW photos; only backend/admin can insert/delete
+ALTER TABLE gallery_photos ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public can view gallery photos" ON gallery_photos;
+CREATE POLICY "Public can view gallery photos"
+  ON gallery_photos
+  FOR SELECT
+  TO anon, authenticated
+  USING (true);
+
+-- Messages: anyone can SUBMIT a message; only backend/admin can read/delete
+ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public can submit contact messages" ON messages;
+CREATE POLICY "Public can submit contact messages"
+  ON messages
+  FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (true);
