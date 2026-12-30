@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+backend/node_modules/
+
+# Secrets & Environment
+.env
+backend/.env
+*.env.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Uploaded runtime files (keep folder via .gitkeep)
+backend/uploads/*
+!backend/uploads/.gitkeep

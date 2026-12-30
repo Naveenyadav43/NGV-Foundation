@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NGV Foundation — Admin Panel</title>
+  <link rel="stylesheet" href="styles.css?v=4" />
+</head>
+<body class="admin-body">
+  <header class="ngv-header">
+    <div class="ngv-header-inner">
+      <div class="ngv-brand">
+        <h1 class="brand-te">NGV Foundation — Admin</h1>
+      </div>
+      <nav class="ngv-nav">
+        <a href="index.html" class="ngv-nav-btn active-home">← Back to Website</a>
+        <button type="button" id="logout-btn" class="ngv-nav-btn admin-pill" hidden>Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="admin-container">
+    <!-- Login View -->
+    <section id="login-view" class="admin-card">
+      <h2>Admin Login</h2>
+      <p class="admin-muted">Sign in to manage gallery photos and view contact messages.</p>
+      <form id="login-form" class="contact-form">
+        <input type="text" id="login-username" required placeholder="Username (e.g. admin)" autocomplete="username" />
+        <input type="password" id="login-password" required placeholder="Password" autocomplete="current-password" />
+        <div class="contact-actions">
+          <button type="submit" class="submit-btn">Login</button>
+          <span id="login-status" class="form-status"></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- Dashboard View -->
+    <div id="dashboard-view" hidden>
+      <!-- Add Gallery Photo -->
+      <section class="admin-card">
+        <h2>Add Gallery Photo</h2>
+        <form id="upload-form" class="contact-form">
+          <input type="file" id="photo-file" accept=".jpg,.jpeg,.png,.webp" required />
+          <div class="contact-grid two-col">
+            <input type="text" id="caption-te" required placeholder="Telugu Caption (తెలుగు శీర్షిక)" />
+            <input type="text" id="caption-en" required placeholder="English Caption" />
+          </div>
+          <div class="contact-actions">
+            <button type="submit" class="submit-btn">Upload Photo</button>
+            <span id="upload-status" class="form-status"></span>
+          </div>
+        </form>
+      </section>
+
+      <!-- Existing Gallery Photos -->
+      <section class="admin-card">
+        <h2>Manage Gallery Photos</h2>
+        <div id="admin-gallery-list" class="admin-gallery-grid"></div>
+      </section>
+
+      <!-- Messages -->
+      <section class="admin-card">
+        <h2>Contact &amp; Volunteer Messages</h2>
+        <div id="admin-messages-list" class="admin-messages-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="admin.js"></script>
+</body>
+</html>
