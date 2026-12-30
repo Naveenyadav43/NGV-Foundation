@@ -3,6 +3,7 @@
  * Handles JWT login, gallery photo upload/delete, and message viewing/deleting.
  */
 
+const API_BASE = (window.NGV_API_BASE || "").replace(/\/+$/, "");
 const TOKEN_KEY = "ngv_admin_token";
 
 const loginView = document.getElementById("login-view");
@@ -33,7 +34,7 @@ async function apiFetch(url, options = {}) {
   const headers = { ...(options.headers || {}) };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(url, { ...options, headers });
+  const res = await fetch(`${API_BASE}${url}`, { ...options, headers });
   if (res.status === 401) {
     localStorage.removeItem(TOKEN_KEY);
     setLoggedIn(false);
@@ -48,7 +49,7 @@ loginForm?.addEventListener("submit", async (e) => {
   loginStatus.textContent = "Signing in...";
 
   try {
-    const res = await fetch("/api/admin/login", {
+    const res = await fetch(`${API_BASE}/api/admin/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -105,7 +106,7 @@ uploadForm?.addEventListener("submit", async (e) => {
 async function loadAdminGallery() {
   galleryList.innerHTML = "<p class='admin-muted'>Loading photos...</p>";
   try {
-    const res = await fetch("/api/gallery");
+    const res = await fetch(`${API_BASE}/api/gallery`);
     const photos = await res.json();
     if (!res.ok) throw new Error(photos.error || "Failed to load gallery");
     if (!photos.length) {
@@ -119,7 +120,12 @@ async function loadAdminGallery() {
       card.className = "admin-photo-item";
 
       const img = document.createElement("img");
-      img.src = p.image_url;
+      img.src =
+        p.image_url.startsWith("http://") || p.image_url.startsWith("https://")
+          ? p.image_url
+          : p.image_url.startsWith("uploads/") && API_BASE
+            ? `${API_BASE}/${p.image_url}`
+            : p.image_url;
       img.alt = p.caption_en;
 
       const cap = document.createElement("p");

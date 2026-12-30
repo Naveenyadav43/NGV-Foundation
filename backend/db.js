@@ -1,15 +1,14 @@
-const mysql = require("mysql2/promise");
+const { Pool } = require("pg");
 require("dotenv").config();
 
-const pool = mysql.createPool({
-  host: process.env.DB_HOST || "localhost",
-  port: Number(process.env.DB_PORT || 3306),
-  user: process.env.DB_USER || "root",
-  password: process.env.DB_PASSWORD || "",
-  database: process.env.DB_NAME || "ngv_foundation",
-  waitForConnections: true,
-  connectionLimit: 10,
-  charset: "utf8mb4"
+const connectionString = process.env.DATABASE_URL;
+const isLocal =
+  connectionString &&
+  (connectionString.includes("localhost") || connectionString.includes("127.0.0.1"));
+
+const pool = new Pool({
+  connectionString,
+  ssl: isLocal ? false : { rejectUnauthorized: false }
 });
 
 module.exports = pool;

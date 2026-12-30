@@ -7,6 +7,8 @@
  *   - Contact / Volunteer form connected to POST /api/messages
  */
 
+const API_BASE = (window.NGV_API_BASE || "").replace(/\/+$/, "");
+
 let currentLang = "te";
 
 const langBtn = document.getElementById("lang-switch-btn");
@@ -63,7 +65,7 @@ document.addEventListener("keydown", (e) => {
 async function loadGalleryFromApi() {
   if (!galleryGrid) return;
   try {
-    const res = await fetch("/api/gallery");
+    const res = await fetch(`${API_BASE}/api/gallery`);
     if (!res.ok) return; // keep static fallback cards
     const photos = await res.json();
     if (!Array.isArray(photos) || photos.length === 0) return;
@@ -79,7 +81,12 @@ async function loadGalleryFromApi() {
       frame.className = "photo-frame";
 
       const img = document.createElement("img");
-      img.src = p.image_url;
+      img.src =
+        p.image_url.startsWith("http://") || p.image_url.startsWith("https://")
+          ? p.image_url
+          : p.image_url.startsWith("uploads/") && API_BASE
+            ? `${API_BASE}/${p.image_url}`
+            : p.image_url;
       img.alt = currentLang === "te" ? p.caption_te : p.caption_en;
       img.loading = "eager";
       frame.appendChild(img);
@@ -119,7 +126,7 @@ contactForm?.addEventListener("submit", async (e) => {
   contactStatus.textContent = currentLang === "te" ? "పంపుతోంది..." : "Sending...";
 
   try {
-    const res = await fetch("/api/messages", {
+    const res = await fetch(`${API_BASE}/api/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)

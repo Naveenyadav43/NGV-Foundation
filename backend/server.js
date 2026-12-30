@@ -1,17 +1,7 @@
 /**
- * server.js — NGV Foundation Node.js + Express + MySQL Backend
- * Serves:
- *   - Static frontend from ../frontend
- *   - Uploaded gallery images from ./uploads
- *   - REST APIs:
- *       GET    /api/health
- *       GET    /api/gallery
- *       POST   /api/messages
- *       POST   /api/admin/login
- *       GET    /api/admin/messages     (protected)
- *       DELETE /api/admin/messages/:id (protected)
- *       POST   /api/admin/gallery      (protected, multipart image upload)
- *       DELETE /api/admin/gallery/:id  (protected)
+ * server.js — NGV Foundation Backend
+ * Stack: Node.js + Express + Supabase (PostgreSQL + Storage)
+ * Deploy target: Render (also runs locally serving ../frontend on port 3002)
  */
 require("dotenv").config();
 const path = require("path");
@@ -21,11 +11,21 @@ const cors = require("cors");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const multer = require("multer");
+const { createClient } = require("@supabase/supabase-js");
 const pool = require("./db");
 
 const app = express();
 const PORT = Number(process.env.PORT || 3002);
 const JWT_SECRET = process.env.JWT_SECRET || "dev-only-change-in-env";
+
+// Supabase Storage client (optional locally, recommended on Render for permanent uploads)
+const SUPABASE_URL = process.env.SUPABASE_URL || "";
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET || "gallery";
+const supabase =
+  SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
+    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    : null;
 
 const FRONTEND_DIR = path.resolve(__dirname, "..", "frontend");
 const UPLOADS_DIR = path.resolve(__dirname, "uploads");
@@ -33,24 +33,28 @@ if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
-// Middleware
-app.use(cors());
+// CORS: allow configured Vercel domain(s) or all origins during local dev
+const rawOrigin = (process.env.CORS_ORIGIN || "*").trim();
+const allowedOrigins =
+  rawOrigin === "*"
+    ? "*"
+    : rawOrigin.split(",").map((o) => o.trim()).filter(Boolean);
+
+app.use(
+  cors({
+    origin: allowedOrigins === "*" ? true : allowedOrigins,
+    credentials: false
+  })
+);
 app.use(express.json());
 app.use("/uploads", express.static(UPLOADS_DIR));
-app.use(express.static(FRONTEND_DIR));
+if (fs.existsSync(FRONTEND_DIR)) {
+  app.use(express.static(FRONTEND_DIR));
+}
 
-// Multer configuration for gallery photo uploads (max 5 MB, images only)
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    const safeName = `gallery-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
-    cb(null, safeName);
-  }
-});
-
+// Multer uses memory storage so files can be uploaded directly to Supabase Storage
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const allowed = [".jpg", ".jpeg", ".png", ".webp"];
@@ -62,7 +66,7 @@ const upload = multer({
   }
 });
 
-// Auth middleware for admin endpoints
+// JWT Auth middleware
 function requireAdmin(req, res, next) {
   const authHeader = req.headers.authorization || "";
   if (!authHeader.startsWith("Bearer ")) {
@@ -82,16 +86,23 @@ function requireAdmin(req, res, next) {
 app.get("/api/health", async (_req, res) => {
   try {
     await pool.query("SELECT 1");
-    res.json({ ok: true, database: "connected" });
+    res.json({
+      ok: true,
+      database: "connected",
+      storage: supabase ? "supabase" : "local"
+    });
   } catch (err) {
-    res.status(503).json({ ok: false, database: "disconnected", message: err.message });
+    res.status(503).json({
+      ok: false,
+      database: "disconnected",
+      message: err.message
+    });
   }
 });
 
-// Get all gallery photos (newest or seeded order)
 app.get("/api/gallery", async (_req, res) => {
   try {
-    const [rows] = await pool.query(
+    const { rows } = await pool.query(
       "SELECT id, image_url, caption_te, caption_en, created_at FROM gallery_photos ORDER BY id DESC"
     );
     res.json(rows);
@@ -101,7 +112,6 @@ app.get("/api/gallery", async (_req, res) => {
   }
 });
 
-// Submit a contact / volunteer message
 app.post("/api/messages", async (req, res) => {
   const name = String(req.body.name || "").trim();
   const phone = String(req.body.phone || "").trim();
@@ -113,14 +123,14 @@ app.post("/api/messages", async (req, res) => {
   }
 
   try {
-    const [result] = await pool.query(
-      "INSERT INTO messages (name, phone, email, message) VALUES (?, ?, ?, ?)",
+    const { rows } = await pool.query(
+      "INSERT INTO messages (name, phone, email, message) VALUES ($1, $2, $3, $4) RETURNING id",
       [name, phone || null, email || null, message]
     );
-    res.status(201).json({ id: result.insertId, message: "Message saved successfully." });
+    res.status(201).json({ id: rows[0].id, message: "Message saved successfully." });
   } catch (err) {
     console.error("POST /api/messages error:", err.message);
-    res.status(503).json({ error: "Could not save message. Please ensure MySQL is running." });
+    res.status(503).json({ error: "Could not save message. Please try again shortly." });
   }
 });
 
@@ -135,8 +145,8 @@ app.post("/api/admin/login", async (req, res) => {
   }
 
   try {
-    const [rows] = await pool.query(
-      "SELECT id, username, password_hash FROM admins WHERE username = ? LIMIT 1",
+    const { rows } = await pool.query(
+      "SELECT id, username, password_hash FROM admins WHERE username = $1 LIMIT 1",
       [username]
     );
     if (!rows.length) {
@@ -153,14 +163,13 @@ app.post("/api/admin/login", async (req, res) => {
     res.json({ token, username: admin.username });
   } catch (err) {
     console.error("POST /api/admin/login error:", err.message);
-    res.status(503).json({ error: "Database unavailable. Please ensure MySQL is running." });
+    res.status(503).json({ error: "Database unavailable." });
   }
 });
 
-// List contact/volunteer messages
 app.get("/api/admin/messages", requireAdmin, async (_req, res) => {
   try {
-    const [rows] = await pool.query(
+    const { rows } = await pool.query(
       "SELECT id, name, phone, email, message, created_at FROM messages ORDER BY created_at DESC"
     );
     res.json(rows);
@@ -170,14 +179,13 @@ app.get("/api/admin/messages", requireAdmin, async (_req, res) => {
   }
 });
 
-// Delete a message
 app.delete("/api/admin/messages/:id", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid message ID." });
 
   try {
-    const [result] = await pool.query("DELETE FROM messages WHERE id = ?", [id]);
-    if (!result.affectedRows) return res.status(404).json({ error: "Message not found." });
+    const result = await pool.query("DELETE FROM messages WHERE id = $1", [id]);
+    if (!result.rowCount) return res.status(404).json({ error: "Message not found." });
     res.json({ ok: true });
   } catch (err) {
     console.error("DELETE /api/admin/messages error:", err.message);
@@ -185,7 +193,6 @@ app.delete("/api/admin/messages/:id", requireAdmin, async (req, res) => {
   }
 });
 
-// Upload a new gallery photo
 app.post("/api/admin/gallery", requireAdmin, upload.single("photo"), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: "Please select an image file." });
@@ -193,45 +200,70 @@ app.post("/api/admin/gallery", requireAdmin, upload.single("photo"), async (req,
   const captionTe = String(req.body.caption_te || "").trim();
   const captionEn = String(req.body.caption_en || "").trim();
   if (!captionTe || !captionEn) {
-    fs.unlink(req.file.path, () => {});
     return res.status(400).json({ error: "Both Telugu and English captions are required." });
   }
 
-  const imageUrl = `uploads/${req.file.filename}`;
+  const ext = path.extname(req.file.originalname).toLowerCase();
+  const fileName = `gallery-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+  let imageUrl = "";
+
   try {
-    const [result] = await pool.query(
-      "INSERT INTO gallery_photos (image_url, caption_te, caption_en) VALUES (?, ?, ?)",
+    if (supabase) {
+      const { error: uploadError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(fileName, req.file.buffer, {
+          contentType: req.file.mimetype,
+          upsert: false
+        });
+      if (uploadError) throw uploadError;
+
+      const { data: pub } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(fileName);
+      imageUrl = pub.publicUrl;
+    } else {
+      // Local fallback when Supabase Storage env vars are not set
+      const dest = path.join(UPLOADS_DIR, fileName);
+      fs.writeFileSync(dest, req.file.buffer);
+      imageUrl = `uploads/${fileName}`;
+    }
+
+    const { rows } = await pool.query(
+      `INSERT INTO gallery_photos (image_url, caption_te, caption_en)
+       VALUES ($1, $2, $3)
+       RETURNING id, image_url, caption_te, caption_en, created_at`,
       [imageUrl, captionTe, captionEn]
     );
-    res.status(201).json({
-      id: result.insertId,
-      image_url: imageUrl,
-      caption_te: captionTe,
-      caption_en: captionEn
-    });
+    res.status(201).json(rows[0]);
   } catch (err) {
-    fs.unlink(req.file.path, () => {});
     console.error("POST /api/admin/gallery error:", err.message);
-    res.status(500).json({ error: "Failed to save gallery photo." });
+    res.status(500).json({ error: "Failed to upload gallery photo." });
   }
 });
 
-// Delete a gallery photo (and remove uploaded file if inside /uploads)
 app.delete("/api/admin/gallery/:id", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid photo ID." });
 
   try {
-    const [rows] = await pool.query("SELECT image_url FROM gallery_photos WHERE id = ?", [id]);
+    const { rows } = await pool.query(
+      "SELECT image_url FROM gallery_photos WHERE id = $1",
+      [id]
+    );
     if (!rows.length) return res.status(404).json({ error: "Photo not found." });
 
     const imageUrl = rows[0].image_url;
-    await pool.query("DELETE FROM gallery_photos WHERE id = ?", [id]);
+    await pool.query("DELETE FROM gallery_photos WHERE id = $1", [id]);
 
-    if (imageUrl.startsWith("uploads/")) {
+    // Remove file from Supabase Storage or local uploads if applicable
+    if (supabase && imageUrl.includes(`/storage/v1/object/public/${STORAGE_BUCKET}/`)) {
+      const storagePath = imageUrl.split(`/storage/v1/object/public/${STORAGE_BUCKET}/`)[1];
+      if (storagePath) {
+        await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
+      }
+    } else if (imageUrl.startsWith("uploads/")) {
       const filePath = path.join(UPLOADS_DIR, path.basename(imageUrl));
       if (fs.existsSync(filePath)) fs.unlink(filePath, () => {});
     }
+
     res.json({ ok: true });
   } catch (err) {
     console.error("DELETE /api/admin/gallery error:", err.message);
@@ -239,10 +271,15 @@ app.delete("/api/admin/gallery/:id", requireAdmin, async (req, res) => {
   }
 });
 
-// Fallback for SPA/static routes
-app.get("*", (_req, res) => {
-  res.sendFile(path.join(FRONTEND_DIR, "index.html"));
-});
+// Serve frontend fallback when running locally as a single server
+if (fs.existsSync(path.join(FRONTEND_DIR, "index.html"))) {
+  app.get("*", (req, res) => {
+    if (req.path.startsWith("/api/")) {
+      return res.status(404).json({ error: "API route not found" });
+    }
+    res.sendFile(path.join(FRONTEND_DIR, "index.html"));
+  });
+}
 
 // Error handler (including multer file-type/size errors)
 app.use((err, _req, res, _next) => {
@@ -250,5 +287,5 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`NGV Foundation full-stack server running at http://localhost:${PORT}`);
+  console.log(`NGV Foundation API running on port ${PORT} (storage: ${supabase ? "supabase" : "local"})`);
 });
