@@ -18,7 +18,7 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: SUPABASE_STORAGE_BUCKET
-        value: gallery
+        value: NGV Foundation
       - key: ADMIN_USERNAME
         value: admin
       - key: ADMIN_PASSWORD

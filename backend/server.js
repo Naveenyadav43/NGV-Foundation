@@ -21,7 +21,7 @@ const JWT_SECRET = process.env.JWT_SECRET || "dev-only-change-in-env";
 // Supabase Storage client (optional locally, recommended on Render for permanent uploads)
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-const STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET || "gallery";
+const STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET || "NGV Foundation";
 const supabase =
   SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
     ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
@@ -254,8 +254,11 @@ app.delete("/api/admin/gallery/:id", requireAdmin, async (req, res) => {
     await pool.query("DELETE FROM gallery_photos WHERE id = $1", [id]);
 
     // Remove file from Supabase Storage or local uploads if applicable
-    if (supabase && imageUrl.includes(`/storage/v1/object/public/${STORAGE_BUCKET}/`)) {
-      const storagePath = imageUrl.split(`/storage/v1/object/public/${STORAGE_BUCKET}/`)[1];
+    const encodedBucketPrefix = `/storage/v1/object/public/${encodeURIComponent(STORAGE_BUCKET)}/`;
+    const rawBucketPrefix = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
+    if (supabase && (imageUrl.includes(encodedBucketPrefix) || imageUrl.includes(rawBucketPrefix))) {
+      const prefix = imageUrl.includes(encodedBucketPrefix) ? encodedBucketPrefix : rawBucketPrefix;
+      const storagePath = decodeURIComponent(imageUrl.split(prefix)[1] || "");
       if (storagePath) {
         await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
       }

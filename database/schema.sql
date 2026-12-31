@@ -30,13 +30,16 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Seed the initial 4 field photos (only when gallery_photos is empty)
+-- Seed the initial field photos from Supabase Storage (only when gallery_photos is empty)
 INSERT INTO gallery_photos (image_url, caption_te, caption_en)
 SELECT * FROM (VALUES
-  ('images/photo-1.jpg', 'విద్యార్థులకు ప్రోత్సాహక బహుమతి ప్రదానం', 'Student Encouragement & Award Presentation'),
-  ('images/photo-2.jpg', 'ప్రభుత్వ పాఠశాలలో విద్యా సహాయ కార్యక్రమం', 'Government School Education Support'),
-  ('images/photo-3.jpg', 'బడిబాట — ప్రతి చిన్నారికి చదువు కార్యక్రమం', 'Badibaata — School Admission Drive'),
-  ('images/photo-4.jpg', 'పర్యావరణ పరిరక్షణ — మొక్కలు నాటే కార్యక్రమం', 'Environment Protection — Tree Plantation Drive')
+  ('https://jhcxynzcwspnaejxpxto.supabase.co/storage/v1/object/public/NGV%20Foundation/IMG-20261229-WA0008.jpg', 'NGV ఫౌండేషన్ సేవా కార్యక్రమం 1', 'NGV Foundation Field Activity 1'),
+  ('https://jhcxynzcwspnaejxpxto.supabase.co/storage/v1/object/public/NGV%20Foundation/IMG-20261229-WA0009.jpg', 'NGV ఫౌండేషన్ సేవా కార్యక్రమం 2', 'NGV Foundation Field Activity 2'),
+  ('https://jhcxynzcwspnaejxpxto.supabase.co/storage/v1/object/public/NGV%20Foundation/IMG-20261229-WA0011.jpg', 'NGV ఫౌండేషన్ సేవా కార్యక్రమం 3', 'NGV Foundation Field Activity 3'),
+  ('https://jhcxynzcwspnaejxpxto.supabase.co/storage/v1/object/public/NGV%20Foundation/IMG-20261229-WA0012.jpg', 'NGV ఫౌండేషన్ సేవా కార్యక్రమం 4', 'NGV Foundation Field Activity 4'),
+  ('https://jhcxynzcwspnaejxpxto.supabase.co/storage/v1/object/public/NGV%20Foundation/IMG-20261229-WA0019.jpg', 'NGV ఫౌండేషన్ సేవా కార్యక్రమం 5', 'NGV Foundation Field Activity 5'),
+  ('https://jhcxynzcwspnaejxpxto.supabase.co/storage/v1/object/public/NGV%20Foundation/IMG-20261229-WA0021.jpg', 'NGV ఫౌండేషన్ సేవా కార్యక్రమం 6', 'NGV Foundation Field Activity 6'),
+  ('https://jhcxynzcwspnaejxpxto.supabase.co/storage/v1/object/public/NGV%20Foundation/IMG-20261229-WA0023.jpg', 'NGV ఫౌండేషన్ సేవా కార్యక్రమం 7', 'NGV Foundation Field Activity 7')
 ) AS seed(image_url, caption_te, caption_en)
 WHERE NOT EXISTS (SELECT 1 FROM gallery_photos LIMIT 1);
 
