@@ -7,6 +7,6 @@
  * - Only the Supabase Project URL and PUBLISHABLE key belong here.
  *   NEVER put your secret/service_role key in this file.
  */
-window.NGV_API_BASE = "";
+window.NGV_API_BASE = "https://ngv-foundation-api.onrender.com";
 window.SUPABASE_URL = "https://jhcxynzcwspnaejxpxto.supabase.co";
 window.SUPABASE_ANON_KEY = "sb_publishable_DrB6z0tb1XOhVOtO0iB0Hg_PHNJuTwT";
