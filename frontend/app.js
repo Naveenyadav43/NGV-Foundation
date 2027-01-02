@@ -107,19 +107,88 @@ async function loadGalleryFromApi() {
 
 loadGalleryFromApi();
 
-// ── CONTACT / VOLUNTEER FORM -> POST /api/messages ──────────────────────────
+// ── SERVICE REQUEST TOPIC BUTTONS & CONTACT FORM ────────────────────────────
 const contactForm = document.getElementById("contact-form");
 const contactStatus = document.getElementById("contact-status");
+const topicInput = document.getElementById("contact-topic");
+const topicLabel = document.getElementById("selected-topic-label");
+const messageBox = document.getElementById("contact-message");
+const whatsappBtn = document.getElementById("whatsapp-send-btn");
+const topicButtons = document.querySelectorAll(".topic-btn");
+
+const TOPIC_HINTS = {
+  "Need Blood": {
+    te: "రక్త గ్రూప్, ఆసుపత్రి పేరు, స్థలం, అత్యవసర సమయం వివరాలు రాయండి...",
+    en: "Enter blood group, hospital name, location, and urgency..."
+  },
+  "Blood Donor": {
+    te: "మీ రక్త గ్రూప్, గ్రామం/నగరం, అందుబాటులో ఉండే సమయం రాయండి...",
+    en: "Enter your blood group, city/village, and availability..."
+  },
+  "Plant Planting": {
+    te: "ఎక్కడ మొక్కలు నాటాలి, ఎన్ని మొక్కలు అవసరమో రాయండి...",
+    en: "Share location and how many saplings you want to plant..."
+  },
+  "Education Support": {
+    te: "పాఠశాల/విద్యార్థి వివరాలు, అవసరమైన విద్యా సహాయం రాయండి...",
+    en: "Share school/student details and the education support needed..."
+  },
+  "Students Encouragement": {
+    te: "పాఠశాల పేరు, విద్యార్థుల వివరాలు లేదా కార్యక్రమ సమాచారం రాయండి...",
+    en: "Share school name, student details, or event information..."
+  }
+};
+
+topicButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    topicButtons.forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const topic = btn.getAttribute("data-topic") || "";
+    if (topicInput) topicInput.value = topic;
+
+    const displayLabel = btn.getAttribute(currentLang === "te" ? "data-te" : "data-en") || topic;
+    if (topicLabel) {
+      topicLabel.textContent =
+        currentLang === "te"
+          ? `ఎంచుకున్న అంశం: ${displayLabel}`
+          : `Selected topic: ${displayLabel}`;
+      topicLabel.hidden = false;
+    }
+    if (messageBox && TOPIC_HINTS[topic]) {
+      messageBox.placeholder = TOPIC_HINTS[topic][currentLang];
+      messageBox.focus();
+    }
+  });
+});
+
+whatsappBtn?.addEventListener("click", () => {
+  const name = document.getElementById("contact-name").value.trim();
+  const phone = document.getElementById("contact-phone").value.trim();
+  const topic = (topicInput?.value || "").trim() || "General Inquiry";
+  const msg = messageBox ? messageBox.value.trim() : "";
+
+  const lines = [
+    `NGV Foundation — ${topic}`,
+    name ? `Name: ${name}` : "",
+    phone ? `Phone: ${phone}` : "",
+    msg ? `Message: ${msg}` : ""
+  ].filter(Boolean);
+
+  const waUrl = `https://wa.me/919177563292?text=${encodeURIComponent(lines.join("\n"))}`;
+  window.open(waUrl, "_blank", "noopener,noreferrer");
+});
 
 contactForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!contactStatus) return;
 
+  const topic = (topicInput?.value || "").trim();
+  const rawMessage = document.getElementById("contact-message").value.trim();
   const payload = {
     name: document.getElementById("contact-name").value.trim(),
     phone: document.getElementById("contact-phone").value.trim(),
     email: document.getElementById("contact-email").value.trim(),
-    message: document.getElementById("contact-message").value.trim()
+    message: topic ? `[${topic}] ${rawMessage}` : rawMessage
   };
 
   contactStatus.className = "form-status";
@@ -135,6 +204,9 @@ contactForm?.addEventListener("submit", async (e) => {
     if (!res.ok) throw new Error(data.error || "Failed to send message");
 
     contactForm.reset();
+    if (topicInput) topicInput.value = "";
+    if (topicLabel) topicLabel.hidden = true;
+    topicButtons.forEach((b) => b.classList.remove("active"));
     contactStatus.className = "form-status ok";
     contactStatus.textContent =
       currentLang === "te"
@@ -142,6 +214,9 @@ contactForm?.addEventListener("submit", async (e) => {
         : "Thank you! Your message has been saved.";
   } catch (err) {
     contactStatus.className = "form-status err";
-    contactStatus.textContent = err.message || "Could not send message right now.";
+    contactStatus.textContent =
+      currentLang === "te"
+        ? "డేటాబేస్ అందుబాటులో లేదు. దయచేసి WhatsApp లో పంపండి లేదా కాల్ చేయండి: +91 91775 63292"
+        : `${err.message || "Could not save message."} Please use WhatsApp or call +91 91775 63292.`;
   }
 });

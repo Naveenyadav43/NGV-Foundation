@@ -730,6 +730,70 @@ body {
 
 .submit-btn:hover { opacity: 0.94; }
 
+.service-topic-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.topic-btn {
+  border: 2px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  padding: 0.58rem 1rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.topic-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.1);
+}
+
+.topic-blood-need { border-color: #ef4444; color: #b91c1c; background: #fef2f2; }
+.topic-blood-give { border-color: #e11d48; color: #be123c; background: #fff1f2; }
+.topic-plant      { border-color: #16a34a; color: #166534; background: #f0fdf4; }
+.topic-edu        { border-color: #2563eb; color: #1d4ed8; background: #eff6ff; }
+.topic-student    { border-color: #d97706; color: #b45309; background: #fffbeb; }
+
+.topic-blood-need.active { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+.topic-blood-give.active { background: #e11d48; border-color: #e11d48; color: #ffffff; }
+.topic-plant.active      { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+.topic-edu.active        { background: #2563eb; border-color: #2563eb; color: #ffffff; }
+.topic-student.active    { background: #d97706; border-color: #d97706; color: #ffffff; }
+
+.selected-topic-pill {
+  display: inline-block;
+  margin: 0 auto 0.85rem;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0b3d6e;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.selected-topic-pill[hidden] { display: none; }
+
+.whatsapp-btn {
+  background: #25d366;
+  color: #064e3b;
+  border: none;
+  border-radius: 10px;
+  padding: 0.68rem 1.3rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.whatsapp-btn:hover { opacity: 0.92; }
+
 .form-status {
   font-size: 0.92rem;
   font-weight: 700;

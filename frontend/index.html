@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>నరాల గంగయ్య వెంకమ్మ ఫౌండేషన్ | NGV Foundation</title>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
 
@@ -219,25 +219,38 @@
       </div>
     </section>
 
-    <!-- Contact / Volunteer Message Form (saved to MySQL via /api/messages) -->
+    <!-- Contact / Service Request Form (saved via /api/messages + WhatsApp) -->
     <section id="contact-section" class="contact-card-section" aria-label="సంప్రదించండి">
       <div class="field-photos-header">
-        <span class="pillar-head blue section-badge" data-te="సంప్రదించండి / మాతో చేరండి" data-en="Contact Us / Volunteer">
-          సంప్రదించండి / మాతో చేరండి
+        <span class="pillar-head blue section-badge" data-te="సంప్రదించండి / సేవ కోసం సందేశం" data-en="Contact Us / Send a Request">
+          సంప్రదించండి / సేవ కోసం సందేశం
         </span>
-        <p class="field-photos-sub" data-te="మీ సందేశం లేదా స్వచ్ఛంద సేవా ఆసక్తిని మాకు పంపండి" data-en="Send us your message or interest in volunteering">
-          మీ సందేశం లేదా స్వచ్ఛంద సేవా ఆసక్తిని మాకు పంపండి
+        <p class="field-photos-sub" data-te="కింది బటన్లలో ఒకదాన్ని ఎంచుకుని మీ సందేశం పంపండి" data-en="Choose a service below and send us your message">
+          కింది బటన్లలో ఒకదాన్ని ఎంచుకుని మీ సందేశం పంపండి
         </p>
       </div>
+
+      <div class="service-topic-buttons" role="group" aria-label="Service request categories">
+        <button type="button" class="topic-btn topic-blood-need" data-topic="Need Blood" data-te="🩸 రక్తం కావాలి" data-en="🩸 Need Blood">🩸 రక్తం కావాలి</button>
+        <button type="button" class="topic-btn topic-blood-give" data-topic="Blood Donor" data-te="❤️ రక్తదానం చేయాలి" data-en="❤️ Blood Donor">❤️ రక్తదానం చేయాలి</button>
+        <button type="button" class="topic-btn topic-plant" data-topic="Plant Planting" data-te="🌱 మొక్కలు నాటడం" data-en="🌱 Plant Planting">🌱 మొక్కలు నాటడం</button>
+        <button type="button" class="topic-btn topic-edu" data-topic="Education Support" data-te="📚 విద్య సహాయం" data-en="📚 Education Support">📚 విద్య సహాయం</button>
+        <button type="button" class="topic-btn topic-student" data-topic="Students Encouragement" data-te="🏆 విద్యార్థుల ప్రోత్సాహం" data-en="🏆 Students Encouragement">🏆 విద్యార్థుల ప్రోత్సాహం</button>
+      </div>
+
+      <p id="selected-topic-label" class="selected-topic-pill" hidden></p>
+
       <form id="contact-form" class="contact-form">
+        <input type="hidden" id="contact-topic" value="" />
         <div class="contact-grid">
           <input type="text" id="contact-name" required placeholder="పేరు / Your Name *" />
-          <input type="tel" id="contact-phone" placeholder="ఫోన్ నంబర్ / Phone Number" />
+          <input type="tel" id="contact-phone" placeholder="ఫోన్ నంబర్ / Phone Number *" />
           <input type="email" id="contact-email" placeholder="ఇమెయిల్ / Email (optional)" />
         </div>
         <textarea id="contact-message" rows="3" required placeholder="మీ సందేశం / Your Message *"></textarea>
         <div class="contact-actions">
           <button type="submit" class="submit-btn" data-te="సందేశం పంపండి" data-en="Send Message">సందేశం పంపండి</button>
+          <button type="button" id="whatsapp-send-btn" class="whatsapp-btn" data-te="💬 WhatsApp లో పంపండి" data-en="💬 Send on WhatsApp">💬 WhatsApp లో పంపండి</button>
           <span id="contact-status" class="form-status" role="status"></span>
         </div>
       </form>
@@ -266,6 +279,6 @@
   </div>
 
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
