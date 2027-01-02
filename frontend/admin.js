@@ -13,6 +13,11 @@ const loginForm = document.getElementById("login-form");
 const loginStatus = document.getElementById("login-status");
 const uploadForm = document.getElementById("upload-form");
 const uploadStatus = document.getElementById("upload-status");
+const photoFileInput = document.getElementById("photo-file");
+const photoCategoryInput = document.getElementById("photo-category");
+const captionTeInput = document.getElementById("caption-te");
+const captionEnInput = document.getElementById("caption-en");
+const generateQuoteBtn = document.getElementById("generate-quote-btn");
 const galleryList = document.getElementById("admin-gallery-list");
 const messagesList = document.getElementById("admin-messages-list");
 
@@ -75,15 +80,58 @@ logoutBtn?.addEventListener("click", () => {
   setLoggedIn(false);
 });
 
-uploadForm?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const fileInput = document.getElementById("photo-file");
-  if (!fileInput.files.length) return;
+async function autoGenerateQuote(force = false) {
+  if (!captionTeInput || !captionEnInput) return;
+  if (!force && captionTeInput.value.trim() && captionEnInput.value.trim()) return;
 
   const formData = new FormData();
-  formData.append("photo", fileInput.files[0]);
-  formData.append("caption_te", document.getElementById("caption-te").value.trim());
-  formData.append("caption_en", document.getElementById("caption-en").value.trim());
+  if (photoFileInput?.files?.length) {
+    formData.append("photo", photoFileInput.files[0]);
+  }
+  const cat = photoCategoryInput?.value || "auto";
+  if (cat !== "auto") {
+    formData.append("category", cat);
+  }
+  formData.append("hint", `${captionTeInput.value} ${captionEnInput.value}`.trim());
+
+  uploadStatus.className = "form-status";
+  uploadStatus.textContent = "Generating Telugu & English quote...";
+
+  try {
+    const res = await apiFetch("/api/admin/gallery/generate-quote", {
+      method: "POST",
+      body: formData
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not generate quote");
+
+    captionTeInput.value = data.caption_te || "";
+    captionEnInput.value = data.caption_en || "";
+    uploadStatus.className = "form-status ok";
+    uploadStatus.textContent = "Quote generated! You can edit it or click Upload Photo.";
+  } catch (err) {
+    uploadStatus.className = "form-status err";
+    uploadStatus.textContent = err.message;
+  }
+}
+
+generateQuoteBtn?.addEventListener("click", () => autoGenerateQuote(true));
+photoFileInput?.addEventListener("change", () => {
+  if (photoFileInput.files.length) autoGenerateQuote(true);
+});
+photoCategoryInput?.addEventListener("change", () => {
+  if (photoCategoryInput.value !== "auto") autoGenerateQuote(true);
+});
+
+uploadForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!photoFileInput?.files?.length) return;
+
+  const formData = new FormData();
+  formData.append("photo", photoFileInput.files[0]);
+  formData.append("category", photoCategoryInput?.value || "auto");
+  formData.append("caption_te", captionTeInput.value.trim());
+  formData.append("caption_en", captionEnInput.value.trim());
 
   uploadStatus.className = "form-status";
   uploadStatus.textContent = "Uploading...";
@@ -95,7 +143,7 @@ uploadForm?.addEventListener("submit", async (e) => {
 
     uploadForm.reset();
     uploadStatus.className = "form-status ok";
-    uploadStatus.textContent = "Photo uploaded!";
+    uploadStatus.textContent = `Photo uploaded! Quote: ${data.caption_te} / ${data.caption_en}`;
     loadAdminGallery();
   } catch (err) {
     uploadStatus.className = "form-status err";

@@ -39,13 +39,25 @@
       <!-- Add Gallery Photo -->
       <section class="admin-card">
         <h2>Add Gallery Photo</h2>
+        <p class="admin-muted">Select a photo and a one-line Telugu &amp; English quotation will be generated automatically (you can edit it before uploading).</p>
         <form id="upload-form" class="contact-form">
-          <input type="file" id="photo-file" accept=".jpg,.jpeg,.png,.webp" required />
           <div class="contact-grid two-col">
-            <input type="text" id="caption-te" required placeholder="Telugu Caption (తెలుగు శీర్షిక)" />
-            <input type="text" id="caption-en" required placeholder="English Caption" />
+            <input type="file" id="photo-file" accept=".jpg,.jpeg,.png,.webp" required />
+            <select id="photo-category" aria-label="Photo category">
+              <option value="auto">Category: Auto Detect</option>
+              <option value="blood">Blood Donation (రక్తదానం)</option>
+              <option value="plant">Tree Plantation (మొక్కలు నాటడం)</option>
+              <option value="education">Education Support (విద్య సహాయం)</option>
+              <option value="students">Students Encouragement (విద్యార్థుల ప్రోత్సాహం)</option>
+              <option value="community">Community Service (సామాజిక సేవ)</option>
+            </select>
+          </div>
+          <div class="contact-grid two-col">
+            <input type="text" id="caption-te" placeholder="Telugu One-Line Quote (auto-generated if blank)" />
+            <input type="text" id="caption-en" placeholder="English One-Line Quote (auto-generated if blank)" />
           </div>
           <div class="contact-actions">
+            <button type="button" id="generate-quote-btn" class="whatsapp-btn">✨ Auto-Generate Quote</button>
             <button type="submit" class="submit-btn">Upload Photo</button>
             <span id="upload-status" class="form-status"></span>
           </div>
@@ -67,6 +79,6 @@
   </main>
 
   <script src="config.js"></script>
-  <script src="admin.js"></script>
+  <script src="admin.js?v=2"></script>
 </body>
 </html>

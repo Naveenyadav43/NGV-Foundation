@@ -191,6 +191,140 @@ app.post("/api/messages", async (req, res) => {
   }
 });
 
+// ── AUTOMATIC BILINGUAL ONE-LINE QUOTATION GENERATOR ────────────────────────
+
+const QUOTE_POOL = {
+  blood: [
+    {
+      te: "రక్తదానం ప్రాణదానం — మన చిన్న సహాయం ఒక కుటుంబానికి ఆశాకిరణం.",
+      en: "Blood donation is the gift of life — one small act brings hope to a family."
+    },
+    {
+      te: "రక్తదానం చేద్దాం, ప్రాణాలను కాపాడుదాం — మానవత్వమే మన అసలైన బలం.",
+      en: "Donate blood, save lives — humanity is our truest strength."
+    }
+  ],
+  plant: [
+    {
+      te: "మొక్క నాటడం అంటే రేపటి తరానికి ఆరోగ్యకరమైన శ్వాసను ఇవ్వడం.",
+      en: "Planting a sapling today is gifting clean breath to tomorrow's generation."
+    },
+    {
+      te: "పచ్చని ప్రకృతి కోసం ప్రతి చెయ్యి కలవాలి — మన భూమిని మనమే కాపాడుకుందాం.",
+      en: "Every hand joined for a greener earth builds a brighter, healthier future."
+    }
+  ],
+  education: [
+    {
+      te: "చదువు అనే వెలుగు ప్రతి చిన్నారి జీవితాన్ని అందంగా తీర్చిదిద్దుతుంది.",
+      en: "The light of education shapes every child's future with hope and dignity."
+    },
+    {
+      te: "పుస్తకం పట్టిన ప్రతి చేయి సమాజానికి కొత్త దారి చూపిస్తుంది.",
+      en: "Every hand that holds a book guides society toward a stronger tomorrow."
+    }
+  ],
+  students: [
+    {
+      te: "విద్యార్థుల ప్రోత్సాహమే దేశ భవిష్యత్తుకు బలమైన పునాది.",
+      en: "Encouraging students today lays the strongest foundation for tomorrow's nation."
+    },
+    {
+      te: "చిన్నారి కలలకు రెక్కలు తొడిగితే వారే రేపటి ఆదర్శ పౌరులవుతారు.",
+      en: "When we nurture young dreams, they grow into tomorrow's inspiring leaders."
+    }
+  ],
+  community: [
+    {
+      te: "సేవయే పరమధర్మం — అందరి సహకారంతో మెరుగైన సమాజాన్ని నిర్మిద్దాం.",
+      en: "Service is the highest duty — together we build a stronger, kinder community."
+    },
+    {
+      te: "మంచి చేద్దాం.. ఆదర్శం అవుదాం — ప్రతి చిన్న సహాయం పెద్ద మార్పును తెస్తుంది.",
+      en: "Let's do good and inspire others — every small act of care sparks lasting change."
+    }
+  ],
+  general: [
+    {
+      te: "మంచి చేద్దాం.. ఆదర్శం అవుదాం — ప్రతి అడుగు సేవ వైపే.",
+      en: "Let's do good and inspire — every step forward is a step in service."
+    },
+    {
+      te: "ఒకరికొకరు తోడుగా నిలుద్దాం — ఆపదలో వెలుగు అవుదాం.",
+      en: "Standing together in kindness, we become a light in times of need."
+    }
+  ]
+};
+
+function detectCategory(categoryHint = "", filename = "", textHint = "") {
+  const hay = `${categoryHint} ${filename} ${textHint}`.toLowerCase();
+  if (/blood|donor|donate|rakta|hospital|రక్త/.test(hay)) return "blood";
+  if (/plant|tree|sapling|green|mokka|eco|nature|మొక్క|పర్యావరణ/.test(hay)) return "plant";
+  if (/student|award|prize|school|felicit|encourag|విద్యార్థి|సన్మాన|బహుమతి/.test(hay)) return "students";
+  if (/edu|book|study|badibaata|literacy|చదువు|పుస్తక|విద్య|పాఠశాల|బడి/.test(hay)) return "education";
+  if (/community|service|help|seva|village|social|సమాజ|సేవ/.test(hay)) return "community";
+  return "general";
+}
+
+function pickLocalQuote(category) {
+  const list = QUOTE_POOL[category] || QUOTE_POOL.general;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+async function generateBilingualQuote(file, categoryHint = "", textHint = "") {
+  const geminiKey = process.env.GEMINI_API_KEY || "";
+  if (geminiKey && file && file.buffer) {
+    try {
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
+      const prompt =
+        "Look at this NGO/community service photo from NGV Foundation (Narala Gangaiah Venkamma Foundation, Telangana, India). " +
+        "Return ONLY valid JSON with two short inspiring one-line quotations matching what is shown in the photo: " +
+        '{"caption_te":"<one line Telugu quotation>","caption_en":"<one line English quotation>"}';
+      const resp = await fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                {
+                  inline_data: {
+                    mime_type: file.mimetype || "image/jpeg",
+                    data: file.buffer.toString("base64")
+                  }
+                }
+              ]
+            }
+          ]
+        })
+      });
+      if (resp.ok) {
+        const json = await resp.json();
+        const raw =
+          json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const match = raw.match(/\{[\s\S]*\}/);
+        if (match) {
+          const parsed = JSON.parse(match[0]);
+          if (parsed.caption_te && parsed.caption_en) {
+            return {
+              caption_te: String(parsed.caption_te).trim(),
+              caption_en: String(parsed.caption_en).trim(),
+              source: "ai"
+            };
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Gemini quote fallback:", err.message);
+    }
+  }
+
+  const category = detectCategory(categoryHint, file?.originalname || "", textHint);
+  const picked = pickLocalQuote(category);
+  return { caption_te: picked.te, caption_en: picked.en, source: category };
+}
+
 // ── ADMIN AUTH & PROTECTED ROUTES ──────────────────────────────────────────
 
 app.post("/api/admin/login", async (req, res) => {
@@ -279,14 +413,35 @@ app.delete("/api/admin/messages/:id", requireAdmin, async (req, res) => {
   }
 });
 
+app.post("/api/admin/gallery/generate-quote", requireAdmin, upload.single("photo"), async (req, res) => {
+  try {
+    const categoryHint = String(req.body.category || "").trim();
+    const textHint = String(req.body.hint || "").trim();
+    const quote = await generateBilingualQuote(req.file || null, categoryHint, textHint);
+    res.json(quote);
+  } catch (err) {
+    console.error("POST /api/admin/gallery/generate-quote error:", err.message);
+    res.status(500).json({ error: "Failed to generate quotation." });
+  }
+});
+
 app.post("/api/admin/gallery", requireAdmin, upload.single("photo"), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: "Please select an image file." });
   }
-  const captionTe = String(req.body.caption_te || "").trim();
-  const captionEn = String(req.body.caption_en || "").trim();
+  let captionTe = String(req.body.caption_te || "").trim();
+  let captionEn = String(req.body.caption_en || "").trim();
+  const categoryHint = String(req.body.category || "").trim();
+
+  // Auto-generate one-line Telugu & English quotation if either field is left blank
   if (!captionTe || !captionEn) {
-    return res.status(400).json({ error: "Both Telugu and English captions are required." });
+    const generated = await generateBilingualQuote(
+      req.file,
+      categoryHint,
+      `${captionTe} ${captionEn}`.trim()
+    );
+    if (!captionTe) captionTe = generated.caption_te;
+    if (!captionEn) captionEn = generated.caption_en;
   }
 
   const ext = path.extname(req.file.originalname).toLowerCase();
