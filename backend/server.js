@@ -1,6 +1,6 @@
 /**
  * server.js — NGV Foundation Backend
- * Stack: Node.js + Express + Supabase (PostgreSQL + Storage)
+ * Stack: Node.js + Express + Supabase (REST API via service_role OR PostgreSQL DATABASE_URL + Storage)
  * Deploy target: Render (also runs locally serving ../frontend on port 3002)
  */
 require("dotenv").config();
@@ -18,13 +18,16 @@ const app = express();
 const PORT = Number(process.env.PORT || 3002);
 const JWT_SECRET = process.env.JWT_SECRET || "dev-only-change-in-env";
 
-// Supabase Storage client (optional locally, recommended on Render for permanent uploads)
+// Supabase client (works over HTTPS using service_role key — no DATABASE_URL required!)
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-const STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET || "NGV Foundation";
+const STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET || "gallery";
+const hasDatabaseUrl = Boolean(process.env.DATABASE_URL);
 const supabase =
   SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
-    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      })
     : null;
 
 const FRONTEND_DIR = path.resolve(__dirname, "..", "frontend");
@@ -81,15 +84,52 @@ function requireAdmin(req, res, next) {
   }
 }
 
+// Ensure the env-configured admin exists in the admins table (hashed with bcrypt)
+async function ensureAdminSeeded() {
+  const username = (process.env.ADMIN_USERNAME || "").trim();
+  const password = process.env.ADMIN_PASSWORD || "";
+  if (!username || !password) return;
+
+  try {
+    const hash = await bcrypt.hash(password, 10);
+    if (supabase) {
+      const { error } = await supabase
+        .from("admins")
+        .upsert({ username, password_hash: hash }, { onConflict: "username" });
+      if (error) throw error;
+      console.log(`Admin account "${username}" synced via Supabase.`);
+    } else if (hasDatabaseUrl) {
+      await pool.query(
+        `INSERT INTO admins (username, password_hash)
+         VALUES ($1, $2)
+         ON CONFLICT (username)
+         DO UPDATE SET password_hash = EXCLUDED.password_hash`,
+        [username, hash]
+      );
+      console.log(`Admin account "${username}" synced via PostgreSQL.`);
+    }
+  } catch (err) {
+    console.error("ensureAdminSeeded error:", err.message);
+  }
+}
+
 // ── PUBLIC ROUTES ──────────────────────────────────────────────────────────
 
 app.get("/api/health", async (_req, res) => {
   try {
-    await pool.query("SELECT 1");
-    res.json({
-      ok: true,
-      database: "connected",
-      storage: supabase ? "supabase" : "local"
+    if (supabase) {
+      const { error } = await supabase.from("gallery_photos").select("id").limit(1);
+      if (error) throw error;
+      return res.json({ ok: true, database: "connected (supabase)", storage: "supabase" });
+    }
+    if (hasDatabaseUrl) {
+      await pool.query("SELECT 1");
+      return res.json({ ok: true, database: "connected (pg)", storage: "local" });
+    }
+    return res.status(503).json({
+      ok: false,
+      database: "disconnected",
+      message: "Set SUPABASE_SERVICE_ROLE_KEY or DATABASE_URL on the backend."
     });
   } catch (err) {
     res.status(503).json({
@@ -102,6 +142,14 @@ app.get("/api/health", async (_req, res) => {
 
 app.get("/api/gallery", async (_req, res) => {
   try {
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("gallery_photos")
+        .select("id, image_url, caption_te, caption_en, created_at")
+        .order("id", { ascending: false });
+      if (error) throw error;
+      return res.json(data);
+    }
     const { rows } = await pool.query(
       "SELECT id, image_url, caption_te, caption_en, created_at FROM gallery_photos ORDER BY id DESC"
     );
@@ -123,6 +171,15 @@ app.post("/api/messages", async (req, res) => {
   }
 
   try {
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("messages")
+        .insert({ name, phone: phone || null, email: email || null, message })
+        .select("id")
+        .single();
+      if (error) throw error;
+      return res.status(201).json({ id: data.id, message: "Message saved successfully." });
+    }
     const { rows } = await pool.query(
       "INSERT INTO messages (name, phone, email, message) VALUES ($1, $2, $3, $4) RETURNING id",
       [name, phone || null, email || null, message]
@@ -145,14 +202,26 @@ app.post("/api/admin/login", async (req, res) => {
   }
 
   try {
-    const { rows } = await pool.query(
-      "SELECT id, username, password_hash FROM admins WHERE username = $1 LIMIT 1",
-      [username]
-    );
-    if (!rows.length) {
+    let admin = null;
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("admins")
+        .select("id, username, password_hash")
+        .eq("username", username)
+        .limit(1);
+      if (error) throw error;
+      admin = data && data.length ? data[0] : null;
+    } else {
+      const { rows } = await pool.query(
+        "SELECT id, username, password_hash FROM admins WHERE username = $1 LIMIT 1",
+        [username]
+      );
+      admin = rows.length ? rows[0] : null;
+    }
+
+    if (!admin) {
       return res.status(401).json({ error: "Invalid username or password." });
     }
-    const admin = rows[0];
     const ok = await bcrypt.compare(password, admin.password_hash);
     if (!ok) {
       return res.status(401).json({ error: "Invalid username or password." });
@@ -169,6 +238,14 @@ app.post("/api/admin/login", async (req, res) => {
 
 app.get("/api/admin/messages", requireAdmin, async (_req, res) => {
   try {
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("id, name, phone, email, message, created_at")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return res.json(data);
+    }
     const { rows } = await pool.query(
       "SELECT id, name, phone, email, message, created_at FROM messages ORDER BY created_at DESC"
     );
@@ -184,6 +261,15 @@ app.delete("/api/admin/messages/:id", requireAdmin, async (req, res) => {
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid message ID." });
 
   try {
+    if (supabase) {
+      const { error, count } = await supabase
+        .from("messages")
+        .delete({ count: "exact" })
+        .eq("id", id);
+      if (error) throw error;
+      if (!count) return res.status(404).json({ error: "Message not found." });
+      return res.json({ ok: true });
+    }
     const result = await pool.query("DELETE FROM messages WHERE id = $1", [id]);
     if (!result.rowCount) return res.status(404).json({ error: "Message not found." });
     res.json({ ok: true });
@@ -219,12 +305,19 @@ app.post("/api/admin/gallery", requireAdmin, upload.single("photo"), async (req,
 
       const { data: pub } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(fileName);
       imageUrl = pub.publicUrl;
-    } else {
-      // Local fallback when Supabase Storage env vars are not set
-      const dest = path.join(UPLOADS_DIR, fileName);
-      fs.writeFileSync(dest, req.file.buffer);
-      imageUrl = `uploads/${fileName}`;
+
+      const { data, error } = await supabase
+        .from("gallery_photos")
+        .insert({ image_url: imageUrl, caption_te: captionTe, caption_en: captionEn })
+        .select("id, image_url, caption_te, caption_en, created_at")
+        .single();
+      if (error) throw error;
+      return res.status(201).json(data);
     }
+
+    const dest = path.join(UPLOADS_DIR, fileName);
+    fs.writeFileSync(dest, req.file.buffer);
+    imageUrl = `uploads/${fileName}`;
 
     const { rows } = await pool.query(
       `INSERT INTO gallery_photos (image_url, caption_te, caption_en)
@@ -244,21 +337,35 @@ app.delete("/api/admin/gallery/:id", requireAdmin, async (req, res) => {
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid photo ID." });
 
   try {
-    const { rows } = await pool.query(
-      "SELECT image_url FROM gallery_photos WHERE id = $1",
-      [id]
-    );
-    if (!rows.length) return res.status(404).json({ error: "Photo not found." });
+    let imageUrl = "";
+    if (supabase) {
+      const { data: rows, error: findErr } = await supabase
+        .from("gallery_photos")
+        .select("image_url")
+        .eq("id", id)
+        .limit(1);
+      if (findErr) throw findErr;
+      if (!rows || !rows.length) return res.status(404).json({ error: "Photo not found." });
+      imageUrl = rows[0].image_url;
 
-    const imageUrl = rows[0].image_url;
-    await pool.query("DELETE FROM gallery_photos WHERE id = $1", [id]);
+      const { error: delErr } = await supabase.from("gallery_photos").delete().eq("id", id);
+      if (delErr) throw delErr;
+    } else {
+      const { rows } = await pool.query(
+        "SELECT image_url FROM gallery_photos WHERE id = $1",
+        [id]
+      );
+      if (!rows.length) return res.status(404).json({ error: "Photo not found." });
+      imageUrl = rows[0].image_url;
+      await pool.query("DELETE FROM gallery_photos WHERE id = $1", [id]);
+    }
 
-    // Remove file from Supabase Storage or local uploads if applicable
-    const encodedBucketPrefix = `/storage/v1/object/public/${encodeURIComponent(STORAGE_BUCKET)}/`;
-    const rawBucketPrefix = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
-    if (supabase && (imageUrl.includes(encodedBucketPrefix) || imageUrl.includes(rawBucketPrefix))) {
-      const prefix = imageUrl.includes(encodedBucketPrefix) ? encodedBucketPrefix : rawBucketPrefix;
-      const storagePath = decodeURIComponent(imageUrl.split(prefix)[1] || "");
+    const encodedBucket = encodeURIComponent(STORAGE_BUCKET);
+    if (supabase && (imageUrl.includes(`/storage/v1/object/public/${STORAGE_BUCKET}/`) || imageUrl.includes(`/storage/v1/object/public/${encodedBucket}/`))) {
+      const marker = imageUrl.includes(`/storage/v1/object/public/${encodedBucket}/`)
+        ? `/storage/v1/object/public/${encodedBucket}/`
+        : `/storage/v1/object/public/${STORAGE_BUCKET}/`;
+      const storagePath = decodeURIComponent(imageUrl.split(marker)[1] || "");
       if (storagePath) {
         await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
       }
@@ -289,6 +396,9 @@ app.use((err, _req, res, _next) => {
   res.status(400).json({ error: err.message || "Bad request" });
 });
 
-app.listen(PORT, () => {
-  console.log(`NGV Foundation API running on port ${PORT} (storage: ${supabase ? "supabase" : "local"})`);
+app.listen(PORT, async () => {
+  console.log(
+    `NGV Foundation API running on port ${PORT} (db: ${supabase ? "supabase-https" : hasDatabaseUrl ? "pg" : "none"})`
+  );
+  await ensureAdminSeeded();
 });
